@@ -1,0 +1,456 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function authEmailLower() {
+      return (isSignedIn() && 'email' in request.auth.token && request.auth.token.email is string)
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isWorkspaceMember(userId) {
+      return isOwner(userId) || (
+        isSignedIn() &&
+        authEmailLower() != '' &&
+        exists(/databases/$(database)/documents/users/$(userId)) &&
+        'memberEmails' in get(/databases/$(database)/documents/users/$(userId)).data &&
+        authEmailLower() in get(/databases/$(database)/documents/users/$(userId)).data.memberEmails
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptInt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isBoundedList(data, key, maxLen) {
+      return !(key in data) || (data[key] is list && data[key].size() <= maxLen);
+    }
+
+    // 1. Workspace Config
+    function isValidWorkspaceConfig(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.namaInstansi is string && data.namaInstansi.size() >= 2 && data.namaInstansi.size() <= 200 &&
+             data.namaPejabat is string && data.namaPejabat.size() >= 2 && data.namaPejabat.size() <= 150 &&
+             data.passphraseTte is string && data.passphraseTte.size() >= 4 && data.passphraseTte.size() <= 64 &&
+             data.activePortalRole in ['Admin', 'Verifikator', 'PejabatTTE', 'ASN'] &&
+             isOptString(data, 'alamatInstansi', 300) &&
+             isOptString(data, 'jabatanPejabat', 200) &&
+             isOptString(data, 'nipPejabat', 30) &&
+             isOptString(data, 'kotaPenetapan', 80) &&
+             isOptString(data, 'teksPembuka', 2000) &&
+             isOptString(data, 'teksPenutup', 2000) &&
+             isOptBool(data, 'enableEmail') &&
+             isOptBool(data, 'enableTelegram') &&
+             isOptString(data, 'botToken', 200) &&
+             isOptString(data, 'chatId', 100) &&
+             isOptString(data, 'portalUrl', 300) &&
+             isOptInt(data, 'emailQuota', 0, 10000) &&
+             isOptBool(data, 'gasEnabled') &&
+             isOptString(data, 'gasWebAppUrl', 400) &&
+             isOptString(data, 'gasSecretKey', 120) &&
+             isOptString(data, 'activePortalNip', 30) &&
+             isOptBool(data, 'seeded') &&
+             isBoundedList(data, 'masterUnitKerja', 100) &&
+             isBoundedList(data, 'masterJabatan', 150) &&
+             isBoundedList(data, 'memberEmails', 50) &&
+             isBoundedList(data, 'members', 50);
+    }
+
+    // 1b. Multi-Account Workspace Invite (RBAC)
+    function isValidWorkspaceInvite(data) {
+      return data.workspaceOwnerUid is string && data.workspaceOwnerUid.size() >= 1 && data.workspaceOwnerUid.size() <= 128 &&
+             data.instansiName is string && data.instansiName.size() >= 2 && data.instansiName.size() <= 200 &&
+             data.memberEmail is string && data.memberEmail.size() >= 3 && data.memberEmail.size() <= 150 &&
+             data.role in ['Admin', 'Verifikator', 'PejabatTTE', 'ASN'] &&
+             data.active is bool &&
+             isOptString(data, 'displayName', 150) &&
+             isOptString(data, 'linkedNip', 30) &&
+             isOptString(data, 'invitedByEmail', 150);
+    }
+
+    // 2. Pegawai ASN
+    function isValidPegawai(data) {
+      return data.nip is string && data.nip.size() >= 8 && data.nip.size() <= 30 &&
+             data.nama is string && data.nama.size() >= 2 && data.nama.size() <= 150 &&
+             data.status in ['PNS', 'PPPK'] &&
+             data.golongan is string && data.golongan.size() >= 1 && data.golongan.size() <= 20 &&
+             data.jabatan is string && data.jabatan.size() >= 2 && data.jabatan.size() <= 180 &&
+             data.unitKerja is string && data.unitKerja.size() >= 2 && data.unitKerja.size() <= 180 &&
+             data.statusAktif in ['Aktif', 'Pensiun'] &&
+             isOptString(data, 'tmtJabatan', 20) &&
+             isOptString(data, 'email', 150) &&
+             isOptString(data, 'tmtPangkat', 20) &&
+             isOptString(data, 'tmtAkhirKontrak', 20) &&
+             isOptString(data, 'tmtKgb', 20) &&
+             isOptInt(data, 'bupUsia', 50, 75) &&
+             isOptInt(data, 'durasiKontrakTahun', 1, 10) &&
+             isOptInt(data, 'kuotaCutiTahunan', 0, 60) &&
+             isOptInt(data, 'mkgTahun', 0, 60) &&
+             isOptString(data, 'jalurKp', 30) &&
+             isOptString(data, 'pendidikanTerakhir', 30) &&
+             isOptString(data, 'predikatSkp', 40) &&
+             isOptInt(data, 'angkaKredit', 0, 10000) &&
+             isOptInt(data, 'targetAngkaKredit', 0, 10000) &&
+             isOptInt(data, 'jpDiklat', 0, 1000) &&
+             isOptBool(data, 'hukdisAktif') &&
+             isOptString(data, 'hukdisTingkat', 40) &&
+             isOptString(data, 'hukdisTglSelesai', 20) &&
+             isOptString(data, 'hukdisKeterangan', 300) &&
+             isOptString(data, 'photoBase64', 65000) &&
+             isBoundedList(data, 'skpHistory', 20) &&
+             isBoundedList(data, 'pendidikanList', 20) &&
+             isBoundedList(data, 'diklatList', 50) &&
+             isBoundedList(data, 'keluargaList', 20) &&
+             isBoundedList(data, 'arsipList', 30) &&
+             isBoundedList(data, 'riwayatKarier', 50);
+    }
+
+    // 3. Usulan Layanan
+    function isValidLayanan(data) {
+      return data.kodeUsulan is string && data.kodeUsulan.size() >= 3 && data.kodeUsulan.size() <= 40 &&
+             data.tanggal is string && data.tanggal.size() >= 8 && data.tanggal.size() <= 20 &&
+             data.nip is string && data.nip.size() >= 8 && data.nip.size() <= 30 &&
+             data.nama is string && data.nama.size() >= 2 && data.nama.size() <= 150 &&
+             data.jenis is string && data.jenis.size() >= 2 && data.jenis.size() <= 80 &&
+             data.status in [
+               'Menunggu Verifikasi',
+               'Diverifikasi Verifikator',
+               'BTL (Berkas Tidak Lengkap)',
+               'Proses BKN',
+               'Pertek Terbit',
+               'Ditolak'
+             ] &&
+             isOptString(data, 'catatan', 2000) &&
+             isOptBool(data, 'autoGenerated') &&
+             isBoundedList(data, 'slots', 15) &&
+             isOptString(data, 'cutiMulai', 20) &&
+             isOptString(data, 'cutiSelesai', 20) &&
+             isOptInt(data, 'cutiHariKerja', 0, 365) &&
+             isOptString(data, 'mutasiUnitTujuan', 180) &&
+             isOptString(data, 'mutasiJabatanTujuan', 180) &&
+             isOptString(data, 'pdmCategory', 40) &&
+             isOptString(data, 'pdmSummary', 400) &&
+             isOptString(data, 'pdmJson', 1000) &&
+             isOptString(data, 'nomorSk', 100) &&
+             isOptString(data, 'tmtBerlaku', 20) &&
+             isOptString(data, 'catatanSk', 2000) &&
+             isOptString(data, 'tanggalCetak', 20);
+    }
+
+    // 4. Bezeting
+    function isValidBezeting(data) {
+      return data.kodeFormasi is string && data.kodeFormasi.size() >= 2 && data.kodeFormasi.size() <= 40 &&
+             data.unitKerja is string && data.unitKerja.size() >= 2 && data.unitKerja.size() <= 180 &&
+             data.jabatan is string && data.jabatan.size() >= 2 && data.jabatan.size() <= 180 &&
+             data.kelasJabatan is int && data.kelasJabatan >= 1 && data.kelasJabatan <= 17 &&
+             data.kebutuhanAbk is int && data.kebutuhanAbk >= 1 && data.kebutuhanAbk <= 500;
+    }
+
+    // 5. Penugasan Plt./Plh.
+    function isValidPlt(data) {
+      return data.nomorSprint is string && data.nomorSprint.size() >= 3 && data.nomorSprint.size() <= 100 &&
+             data.jenisTugas is string && data.jenisTugas.size() >= 3 && data.jenisTugas.size() <= 80 &&
+             data.nip is string && data.nip.size() >= 8 && data.nip.size() <= 30 &&
+             data.nama is string && data.nama.size() >= 2 && data.nama.size() <= 150 &&
+             data.jabatanRangkap is string && data.jabatanRangkap.size() >= 2 && data.jabatanRangkap.size() <= 180 &&
+             data.unitKerjaRangkap is string && data.unitKerjaRangkap.size() >= 2 && data.unitKerjaRangkap.size() <= 180 &&
+             data.tmtMulai is string && data.tmtMulai.size() <= 20 &&
+             data.tmtSelesai is string && data.tmtSelesai.size() <= 20 &&
+             isOptString(data, 'golongan', 20) &&
+             isOptString(data, 'jabatanDefinitif', 180);
+    }
+
+    // 6. Hari Libur
+    function isValidHoliday(data) {
+      return data.tanggal is string && data.tanggal.size() >= 8 && data.tanggal.size() <= 20 &&
+             data.nama is string && data.nama.size() >= 2 && data.nama.size() <= 150;
+    }
+
+    // 7. Presensi & TPP
+    function isValidPresensi(data) {
+      return data.bulanKey is string && data.bulanKey.size() >= 6 && data.bulanKey.size() <= 10 &&
+             data.nip is string && data.nip.size() >= 8 && data.nip.size() <= 30 &&
+             data.nama is string && data.nama.size() >= 2 && data.nama.size() <= 150 &&
+             data.hariKerja is int && data.hariKerja >= 1 && data.hariKerja <= 31 &&
+             data.hadir is int && data.hadir >= 0 && data.hadir <= 31 &&
+             isOptInt(data, 'terlambatMenit', 0, 10000) &&
+             isOptInt(data, 'izinSakit', 0, 31) &&
+             isOptInt(data, 'cuti', 0, 31) &&
+             isOptInt(data, 'tanpaKeterangan', 0, 31) &&
+             data.tppDasar is int && data.tppDasar >= 0 && data.tppDasar <= 200000000 &&
+             isOptInt(data, 'potonganPersen', 0, 100) &&
+             data.tppBersih is int && data.tppBersih >= 0 && data.tppBersih <= 200000000 &&
+             isOptString(data, 'catatan', 300);
+    }
+
+    // 8. Log Aktivitas (Audit Sync, Notifikasi, Security)
+    function isValidLog(data) {
+      return data.kategori in ['AUDIT_SYNC', 'NOTIF_EMAIL', 'NOTIF_TELEGRAM', 'SECURITY'] &&
+             data.waktu is string && data.waktu.size() >= 4 && data.waktu.size() <= 40 &&
+             data.judul is string && data.judul.size() >= 1 && data.judul.size() <= 200 &&
+             data.detail is string && data.detail.size() <= 3000 &&
+             isOptString(data, 'subjudul', 200) &&
+             isOptString(data, 'refId', 60) &&
+             isOptString(data, 'nip', 30);
+    }
+
+    // Top-level Multi-Account RBAC Workspace Invites
+    match /workspaceInvites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (
+        existing().workspaceOwnerUid == request.auth.uid ||
+        (authEmailLower() != '' && existing().memberEmail == authEmailLower())
+      );
+      allow list: if isSignedIn() && (
+        resource.data.workspaceOwnerUid == request.auth.uid ||
+        (authEmailLower() != '' && resource.data.memberEmail == authEmailLower())
+      );
+      allow create: if isSignedIn() && isValidId(inviteId) &&
+                       incoming().workspaceOwnerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['workspaceOwnerUid', 'instansiName', 'memberEmail', 'role', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'workspaceOwnerUid', 'instansiName', 'memberEmail', 'displayName',
+                         'role', 'linkedNip', 'invitedByEmail', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidWorkspaceInvite(incoming());
+      allow update: if isSignedIn() && isValidId(inviteId) &&
+                       existing().workspaceOwnerUid == request.auth.uid &&
+                       incoming().workspaceOwnerUid == existing().workspaceOwnerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidWorkspaceInvite(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'instansiName', 'displayName', 'role', 'linkedNip', 'active', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(inviteId) &&
+                       existing().workspaceOwnerUid == request.auth.uid;
+    }
+
+    // User Workspace Root
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isWorkspaceMember(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'namaInstansi', 'namaPejabat', 'passphraseTte', 'activePortalRole', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'namaInstansi', 'alamatInstansi', 'namaPejabat', 'jabatanPejabat',
+                         'nipPejabat', 'kotaPenetapan', 'passphraseTte', 'teksPembuka', 'teksPenutup',
+                         'enableEmail', 'enableTelegram', 'botToken', 'chatId', 'portalUrl', 'emailQuota',
+                         'gasEnabled', 'gasWebAppUrl', 'gasSecretKey', 'activePortalRole', 'activePortalNip',
+                         'seeded', 'masterUnitKerja', 'masterJabatan', 'memberEmails', 'members',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidWorkspaceConfig(incoming());
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidWorkspaceConfig(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'namaInstansi', 'alamatInstansi', 'namaPejabat', 'jabatanPejabat',
+                         'nipPejabat', 'kotaPenetapan', 'passphraseTte', 'teksPembuka', 'teksPenutup',
+                         'enableEmail', 'enableTelegram', 'botToken', 'chatId', 'portalUrl', 'emailQuota',
+                         'gasEnabled', 'gasWebAppUrl', 'gasSecretKey', 'activePortalRole', 'activePortalNip',
+                         'seeded', 'masterUnitKerja', 'masterJabatan', 'memberEmails', 'members',
+                         'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection: Pegawai
+      match /pegawai/{pegawaiId} {
+        allow get: if isWorkspaceMember(userId) && isValidId(pegawaiId);
+        allow list: if isWorkspaceMember(userId);
+        allow create: if isWorkspaceMember(userId) && isValidId(pegawaiId) &&
+                         incoming().keys().hasAll(['nip', 'nama', 'status', 'golongan', 'jabatan', 'unitKerja', 'statusAktif', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'nip', 'nama', 'status', 'golongan', 'jabatan', 'unitKerja', 'tmtJabatan',
+                           'email', 'tmtPangkat', 'tmtAkhirKontrak', 'tmtKgb', 'bupUsia', 'durasiKontrakTahun',
+                           'kuotaCutiTahunan', 'mkgTahun', 'statusAktif', 'jalurKp', 'pendidikanTerakhir',
+                           'predikatSkp', 'angkaKredit', 'targetAngkaKredit', 'jpDiklat', 'hukdisAktif',
+                           'hukdisTingkat', 'hukdisTglSelesai', 'hukdisKeterangan', 'photoBase64',
+                           'skpHistory', 'pendidikanList', 'diklatList', 'keluargaList', 'arsipList',
+                           'riwayatKarier', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPegawai(incoming());
+        allow update: if isWorkspaceMember(userId) && isValidId(pegawaiId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPegawai(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'nip', 'nama', 'status', 'golongan', 'jabatan', 'unitKerja', 'tmtJabatan',
+                           'email', 'tmtPangkat', 'tmtAkhirKontrak', 'tmtKgb', 'bupUsia', 'durasiKontrakTahun',
+                           'kuotaCutiTahunan', 'mkgTahun', 'statusAktif', 'jalurKp', 'pendidikanTerakhir',
+                           'predikatSkp', 'angkaKredit', 'targetAngkaKredit', 'jpDiklat', 'hukdisAktif',
+                           'hukdisTingkat', 'hukdisTglSelesai', 'hukdisKeterangan', 'photoBase64',
+                           'skpHistory', 'pendidikanList', 'diklatList', 'keluargaList', 'arsipList',
+                           'riwayatKarier', 'updatedAt'
+                         ]);
+        allow delete: if isWorkspaceMember(userId) && isValidId(pegawaiId);
+      }
+
+      // Subcollection: Layanan
+      match /layanan/{layananId} {
+        allow get: if isWorkspaceMember(userId) && isValidId(layananId);
+        allow list: if isWorkspaceMember(userId);
+        allow create: if isWorkspaceMember(userId) && isValidId(layananId) &&
+                         incoming().keys().hasAll(['kodeUsulan', 'tanggal', 'nip', 'nama', 'jenis', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'kodeUsulan', 'tanggal', 'nip', 'nama', 'jenis', 'status', 'catatan',
+                           'autoGenerated', 'slots', 'cutiMulai', 'cutiSelesai', 'cutiHariKerja',
+                           'mutasiUnitTujuan', 'mutasiJabatanTujuan', 'pdmCategory', 'pdmSummary', 'pdmJson',
+                           'nomorSk', 'tmtBerlaku', 'catatanSk', 'tanggalCetak', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidLayanan(incoming());
+        allow update: if isWorkspaceMember(userId) && isValidId(layananId) &&
+                         incoming().kodeUsulan == existing().kodeUsulan &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidLayanan(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'nama', 'status', 'catatan', 'slots', 'cutiMulai', 'cutiSelesai', 'cutiHariKerja',
+                           'mutasiUnitTujuan', 'mutasiJabatanTujuan', 'nomorSk', 'tmtBerlaku', 'catatanSk',
+                           'tanggalCetak', 'updatedAt'
+                         ]);
+        allow delete: if isWorkspaceMember(userId) && isValidId(layananId);
+      }
+
+      // Subcollection: Bezeting
+      match /bezeting/{bezetingId} {
+        allow get: if isWorkspaceMember(userId) && isValidId(bezetingId);
+        allow list: if isWorkspaceMember(userId);
+        allow create: if isWorkspaceMember(userId) && isValidId(bezetingId) &&
+                         incoming().keys().hasAll(['kodeFormasi', 'unitKerja', 'jabatan', 'kelasJabatan', 'kebutuhanAbk', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['kodeFormasi', 'unitKerja', 'jabatan', 'kelasJabatan', 'kebutuhanAbk', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidBezeting(incoming());
+        allow update: if isWorkspaceMember(userId) && isValidId(bezetingId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidBezeting(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['unitKerja', 'jabatan', 'kelasJabatan', 'kebutuhanAbk', 'updatedAt']);
+        allow delete: if isWorkspaceMember(userId) && isValidId(bezetingId);
+      }
+
+      // Subcollection: Plt
+      match /plt/{pltId} {
+        allow get: if isWorkspaceMember(userId) && isValidId(pltId);
+        allow list: if isWorkspaceMember(userId);
+        allow create: if isWorkspaceMember(userId) && isValidId(pltId) &&
+                         incoming().keys().hasAll(['nomorSprint', 'jenisTugas', 'nip', 'nama', 'jabatanRangkap', 'unitKerjaRangkap', 'tmtMulai', 'tmtSelesai', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['nomorSprint', 'jenisTugas', 'nip', 'nama', 'golongan', 'jabatanDefinitif', 'jabatanRangkap', 'unitKerjaRangkap', 'tmtMulai', 'tmtSelesai', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPlt(incoming());
+        allow update: if isWorkspaceMember(userId) && isValidId(pltId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPlt(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['tmtMulai', 'tmtSelesai', 'updatedAt']);
+        allow delete: if isWorkspaceMember(userId) && isValidId(pltId);
+      }
+
+      // Subcollection: Holidays
+      match /holidays/{holidayId} {
+        allow get: if isWorkspaceMember(userId) && isValidId(holidayId);
+        allow list: if isWorkspaceMember(userId);
+        allow create: if isWorkspaceMember(userId) && isValidId(holidayId) &&
+                         incoming().keys().hasAll(['tanggal', 'nama', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['tanggal', 'nama', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidHoliday(incoming());
+        allow update: if isWorkspaceMember(userId) && isValidId(holidayId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidHoliday(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['tanggal', 'nama', 'updatedAt']);
+        allow delete: if isWorkspaceMember(userId) && isValidId(holidayId);
+      }
+
+      // Subcollection: Presensi & TPP
+      match /presensi/{presensiId} {
+        allow get: if isWorkspaceMember(userId) && isValidId(presensiId);
+        allow list: if isWorkspaceMember(userId);
+        allow create: if isWorkspaceMember(userId) && isValidId(presensiId) &&
+                         incoming().keys().hasAll(['bulanKey', 'nip', 'nama', 'hariKerja', 'hadir', 'tppDasar', 'tppBersih', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'bulanKey', 'nip', 'nama', 'hariKerja', 'hadir', 'terlambatMenit',
+                           'izinSakit', 'cuti', 'tanpaKeterangan', 'tppDasar', 'potonganPersen',
+                           'tppBersih', 'catatan', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPresensi(incoming());
+        allow update: if isWorkspaceMember(userId) && isValidId(presensiId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPresensi(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bulanKey', 'nip', 'nama', 'hariKerja', 'hadir', 'terlambatMenit',
+                           'izinSakit', 'cuti', 'tanpaKeterangan', 'tppDasar', 'potonganPersen',
+                           'tppBersih', 'catatan', 'updatedAt'
+                         ]);
+        allow delete: if isWorkspaceMember(userId) && isValidId(presensiId);
+      }
+
+      // Subcollection: Logs (Audit Sync, Notification, Security)
+      match /logs/{logId} {
+        allow get: if isWorkspaceMember(userId) && isValidId(logId);
+        allow list: if isWorkspaceMember(userId);
+        allow create: if isWorkspaceMember(userId) && isValidId(logId) &&
+                         incoming().keys().hasAll(['kategori', 'waktu', 'judul', 'detail', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['kategori', 'waktu', 'judul', 'subjudul', 'detail', 'refId', 'nip', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidLog(incoming());
+        allow update: if false;
+        allow delete: if isWorkspaceMember(userId) && isValidId(logId);
+      }
+    }
+  }
+}

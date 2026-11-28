@@ -1,0 +1,6 @@
+{
+  "name": "SNIPERS",
+  "description": "System Information Personel — Portal Otomatisasi Kepegawaian ASN: KP, KGB, PPPK, Pensiun, SLKS, Bezeting ABK, Plt/Plh, SK PDF & TTE QR.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

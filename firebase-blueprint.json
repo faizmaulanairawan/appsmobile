@@ -1,0 +1,257 @@
+{
+  "entities": {
+    "WorkspaceConfig": {
+      "title": "WorkspaceConfig",
+      "description": "Per-user SNIPERS instansi configuration including SK template, notification settings, GAS connector, master lists, team RBAC members, and active portal role.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "namaInstansi": { "type": "string" },
+        "alamatInstansi": { "type": "string" },
+        "namaPejabat": { "type": "string" },
+        "jabatanPejabat": { "type": "string" },
+        "nipPejabat": { "type": "string" },
+        "kotaPenetapan": { "type": "string" },
+        "passphraseTte": { "type": "string" },
+        "teksPembuka": { "type": "string" },
+        "teksPenutup": { "type": "string" },
+        "enableEmail": { "type": "boolean" },
+        "enableTelegram": { "type": "boolean" },
+        "botToken": { "type": "string" },
+        "chatId": { "type": "string" },
+        "portalUrl": { "type": "string" },
+        "emailQuota": { "type": "integer" },
+        "gasEnabled": { "type": "boolean" },
+        "gasWebAppUrl": { "type": "string" },
+        "gasSecretKey": { "type": "string" },
+        "activePortalRole": { "type": "string", "enum": ["Admin", "Verifikator", "PejabatTTE", "ASN"] },
+        "activePortalNip": { "type": "string" },
+        "seeded": { "type": "boolean" },
+        "masterUnitKerja": { "type": "array" },
+        "masterJabatan": { "type": "array" },
+        "memberEmails": { "type": "array" },
+        "members": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "namaInstansi", "namaPejabat", "passphraseTte", "activePortalRole", "createdAt", "updatedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Multi-account RBAC invitation binding a colleague's Google email to an instansi workspace with a specific role.",
+      "type": "object",
+      "properties": {
+        "workspaceOwnerUid": { "type": "string" },
+        "instansiName": { "type": "string" },
+        "memberEmail": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["Admin", "Verifikator", "PejabatTTE", "ASN"] },
+        "linkedNip": { "type": "string" },
+        "invitedByEmail": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceOwnerUid", "instansiName", "memberEmail", "role", "active", "createdAt", "updatedAt"]
+    },
+    "PegawaiAsn": {
+      "title": "PegawaiAsn",
+      "description": "Master record for an Indonesian civil servant (PNS / PPPK), including official photo, 5-year PPPK contract metadata, and yearly SKP history.",
+      "type": "object",
+      "properties": {
+        "nip": { "type": "string" },
+        "nama": { "type": "string" },
+        "status": { "type": "string", "enum": ["PNS", "PPPK"] },
+        "golongan": { "type": "string" },
+        "jabatan": { "type": "string" },
+        "unitKerja": { "type": "string" },
+        "tmtJabatan": { "type": "string" },
+        "email": { "type": "string" },
+        "tmtPangkat": { "type": "string" },
+        "tmtAkhirKontrak": { "type": "string" },
+        "tmtKgb": { "type": "string" },
+        "bupUsia": { "type": "integer" },
+        "durasiKontrakTahun": { "type": "integer" },
+        "kuotaCutiTahunan": { "type": "integer" },
+        "mkgTahun": { "type": "integer" },
+        "statusAktif": { "type": "string", "enum": ["Aktif", "Pensiun"] },
+        "jalurKp": { "type": "string", "enum": ["Reguler", "Fungsional"] },
+        "pendidikanTerakhir": { "type": "string" },
+        "predikatSkp": { "type": "string" },
+        "angkaKredit": { "type": "integer" },
+        "targetAngkaKredit": { "type": "integer" },
+        "jpDiklat": { "type": "integer" },
+        "hukdisAktif": { "type": "boolean" },
+        "hukdisTingkat": { "type": "string" },
+        "hukdisTglSelesai": { "type": "string" },
+        "hukdisKeterangan": { "type": "string" },
+        "photoBase64": { "type": "string" },
+        "skpHistory": { "type": "array" },
+        "pendidikanList": { "type": "array" },
+        "diklatList": { "type": "array" },
+        "keluargaList": { "type": "array" },
+        "arsipList": { "type": "array" },
+        "riwayatKarier": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nip", "nama", "status", "golongan", "jabatan", "unitKerja", "statusAktif", "createdAt", "updatedAt"]
+    },
+    "UsulanLayanan": {
+      "title": "UsulanLayanan",
+      "description": "Civil service HR service proposal, verification state, required slots, and issued SK/Pertek PDF metadata.",
+      "type": "object",
+      "properties": {
+        "kodeUsulan": { "type": "string" },
+        "tanggal": { "type": "string" },
+        "nip": { "type": "string" },
+        "nama": { "type": "string" },
+        "jenis": { "type": "string" },
+        "status": { "type": "string" },
+        "catatan": { "type": "string" },
+        "autoGenerated": { "type": "boolean" },
+        "slots": { "type": "array" },
+        "cutiMulai": { "type": "string" },
+        "cutiSelesai": { "type": "string" },
+        "cutiHariKerja": { "type": "integer" },
+        "mutasiUnitTujuan": { "type": "string" },
+        "mutasiJabatanTujuan": { "type": "string" },
+        "pdmCategory": { "type": "string" },
+        "pdmSummary": { "type": "string" },
+        "pdmJson": { "type": "string" },
+        "nomorSk": { "type": "string" },
+        "tmtBerlaku": { "type": "string" },
+        "catatanSk": { "type": "string" },
+        "tanggalCetak": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodeUsulan", "tanggal", "nip", "nama", "jenis", "status", "createdAt", "updatedAt"]
+    },
+    "FormasiBezeting": {
+      "title": "FormasiBezeting",
+      "description": "Position workload analysis (ABK) entry for bezeting monitoring.",
+      "type": "object",
+      "properties": {
+        "kodeFormasi": { "type": "string" },
+        "unitKerja": { "type": "string" },
+        "jabatan": { "type": "string" },
+        "kelasJabatan": { "type": "integer" },
+        "kebutuhanAbk": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodeFormasi", "unitKerja", "jabatan", "kelasJabatan", "kebutuhanAbk", "createdAt", "updatedAt"]
+    },
+    "PenugasanPlt": {
+      "title": "PenugasanPlt",
+      "description": "Acting/Daily officer (Plt./Plh.) assignment and Sprint/SPMT metadata.",
+      "type": "object",
+      "properties": {
+        "nomorSprint": { "type": "string" },
+        "jenisTugas": { "type": "string" },
+        "nip": { "type": "string" },
+        "nama": { "type": "string" },
+        "golongan": { "type": "string" },
+        "jabatanDefinitif": { "type": "string" },
+        "jabatanRangkap": { "type": "string" },
+        "unitKerjaRangkap": { "type": "string" },
+        "tmtMulai": { "type": "string" },
+        "tmtSelesai": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nomorSprint", "jenisTugas", "nip", "nama", "jabatanRangkap", "unitKerjaRangkap", "tmtMulai", "tmtSelesai", "createdAt", "updatedAt"]
+    },
+    "HariLibur": {
+      "title": "HariLibur",
+      "description": "National holiday or collective leave date excluded from e-Cuti working day counts.",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string" },
+        "nama": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tanggal", "nama", "createdAt", "updatedAt"]
+    },
+    "PresensiRecord": {
+      "title": "PresensiRecord",
+      "description": "Monthly attendance, discipline deductions, and net TPP estimation per ASN employee.",
+      "type": "object",
+      "properties": {
+        "bulanKey": { "type": "string" },
+        "nip": { "type": "string" },
+        "nama": { "type": "string" },
+        "hariKerja": { "type": "integer" },
+        "hadir": { "type": "integer" },
+        "terlambatMenit": { "type": "integer" },
+        "izinSakit": { "type": "integer" },
+        "cuti": { "type": "integer" },
+        "tanpaKeterangan": { "type": "integer" },
+        "tppDasar": { "type": "integer" },
+        "potonganPersen": { "type": "integer" },
+        "tppBersih": { "type": "integer" },
+        "catatan": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bulanKey", "nip", "nama", "hariKerja", "hadir", "tppDasar", "tppBersih", "createdAt", "updatedAt"]
+    },
+    "LogAktivitas": {
+      "title": "LogAktivitas",
+      "description": "Unified log for Master Sync Audit, Notification simulations, and Security Events.",
+      "type": "object",
+      "properties": {
+        "kategori": { "type": "string", "enum": ["AUDIT_SYNC", "NOTIF_EMAIL", "NOTIF_TELEGRAM", "SECURITY"] },
+        "waktu": { "type": "string" },
+        "judul": { "type": "string" },
+        "subjudul": { "type": "string" },
+        "detail": { "type": "string" },
+        "refId": { "type": "string" },
+        "nip": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kategori", "waktu", "judul", "detail", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/WorkspaceConfig" },
+      "description": "User workspace configuration, master lists, RBAC members, and portal preferences"
+    },
+    "/workspaceInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Multi-account instansi RBAC invitations linking Google accounts to shared workspaces"
+    },
+    "/users/{userId}/pegawai/{pegawaiId}": {
+      "schema": { "$ref": "#/entities/PegawaiAsn" },
+      "description": "ASN employee master records scoped to instansi workspace"
+    },
+    "/users/{userId}/layanan/{layananId}": {
+      "schema": { "$ref": "#/entities/UsulanLayanan" },
+      "description": "ASN service proposals and issued SK/Pertek documents"
+    },
+    "/users/{userId}/bezeting/{bezetingId}": {
+      "schema": { "$ref": "#/entities/FormasiBezeting" },
+      "description": "Unit kerja position formasi (ABK) records"
+    },
+    "/users/{userId}/plt/{pltId}": {
+      "schema": { "$ref": "#/entities/PenugasanPlt" },
+      "description": "Plt. and Plh. acting assignments"
+    },
+    "/users/{userId}/holidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/HariLibur" },
+      "description": "National holidays calendar for leave calculations"
+    },
+    "/users/{userId}/presensi/{presensiId}": {
+      "schema": { "$ref": "#/entities/PresensiRecord" },
+      "description": "Monthly attendance, discipline, and TPP calculation records"
+    },
+    "/users/{userId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/LogAktivitas" },
+      "description": "Audit sync, simulated email/Telegram notifications, and security logs"
+    }
+  }
+}
